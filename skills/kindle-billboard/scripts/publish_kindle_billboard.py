@@ -69,7 +69,10 @@ def save_current(img: Image.Image, publish_dir: Path, metadata: dict[str, Any]) 
     history_path = publish_dir / "history" / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}.png"
     meta_path = publish_dir / "current.json"
 
-    img.save(current_path, format="PNG", optimize=True)
+    # Swap the finished file in, so the Kindle never fetches half a card.
+    partial_path = publish_dir / "current.png.partial"
+    img.save(partial_path, format="PNG", optimize=True)
+    os.replace(partial_path, current_path)
     shutil.copy2(current_path, history_path)
     meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return current_path

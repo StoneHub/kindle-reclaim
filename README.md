@@ -7,7 +7,8 @@ This repo contains:
 - Kindle-side billboard runtime scripts in [billboard](billboard)
 - a KUAL launcher in [kual/kindle-billboard](kual/kindle-billboard)
 - an agent skill and host-side publisher in [skills/kindle-billboard](skills/kindle-billboard)
-- a repeatable deploy helper in [tools/deploy-kindle-billboard.ps1](tools/deploy-kindle-billboard.ps1)
+- deploy helpers for Mac/Linux and Windows in [tools](tools)
+- tests that run the Kindle scripts on a computer in [tests](tests)
 
 ## What It Does
 
@@ -93,11 +94,23 @@ python .\skills\kindle-billboard\scripts\publish_kindle_billboard.py publish-new
 
 ## Kindle Workflow
 
-Deploy to the Kindle:
+Deploy to the Kindle from a Mac or Linux, with the Kindle in USBNetwork mode:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\deploy-kindle-billboard.ps1 -StartPoller
+```sh
+tools/deploy-kindle-billboard.sh
 ```
+
+Or, with the Kindle mounted as a USB drive:
+
+```sh
+tools/deploy-kindle-billboard.sh /Volumes/Kindle
+```
+
+It saves the Kindle's current scripts, `config.env`, state and logs in
+`artifacts/kindle-backup/`, stops the poller, copies the new scripts, and prints
+the status and the last log lines. It keeps the Kindle's `config.env`;
+`--url http://HOST-IP:8765/current.png` changes only the address in it. It
+doesn't start the poller.
 
 On the Kindle, use KUAL:
 
@@ -114,12 +127,14 @@ Or run directly:
 /mnt/us/billboard/stop-poller.sh
 ```
 
-Current deploy helper behavior:
+On Windows, `tools/deploy-kindle-billboard.ps1 -StartPoller` deploys through WSL.
+It replaces `/mnt/us/billboard/config.env` and makes no backup.
 
-- detects the active LAN IP if `-BillboardUrl` is not supplied
-- rewrites `/mnt/us/billboard/config.env`
-- can start the poller immediately with `-StartPoller`
-- keeps render-only-on-change enabled by default to avoid needless refreshes
+Test the Kindle scripts without a Kindle:
+
+```sh
+sh tests/test_billboard.sh
+```
 
 ## Current Design Choices
 

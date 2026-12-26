@@ -3,27 +3,19 @@ set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 CONFIG_FILE="${CONFIG_FILE:-$SCRIPT_DIR/config.env}"
-EXAMPLE_CONFIG="$SCRIPT_DIR/config.env.example"
-
-[ -f "$CONFIG_FILE" ] || cp "$EXAMPLE_CONFIG" "$CONFIG_FILE"
-. "$CONFIG_FILE"
+[ -f "$CONFIG_FILE" ] || cp "$SCRIPT_DIR/config.env.example" "$CONFIG_FILE"
+. "$SCRIPT_DIR/common.sh"
 
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 rm -f "$STOP_FLAG"
 
-is_pid_running() {
-  pid="${1:-}"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
-}
-
-if [ -f "$PID_FILE" ]; then
-  existing_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if is_pid_running "$existing_pid"; then
-    echo "already running: $existing_pid"
-    exit 0
-  fi
-  rm -f "$PID_FILE"
+running="$(poller_pids)"
+if [ -n "$running" ]; then
+  # shellcheck disable=SC2086
+  echo "already running:" $running
+  exit 0
 fi
+rm -f "$PID_FILE"
 
 if [ -f "$LOG_FILE" ]; then
   log_size="$(wc -c <"$LOG_FILE" 2>/dev/null || echo 0)"
@@ -33,13 +25,17 @@ if [ -f "$LOG_FILE" ]; then
 fi
 
 nohup env CONFIG_FILE="$CONFIG_FILE" "$SCRIPT_DIR/poll-url.sh" >>"$LOG_FILE" 2>&1 &
-sleep 1
 
-new_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-if is_pid_running "$new_pid"; then
-  echo "started: $new_pid"
-  exit 0
-fi
+i=0
+while [ "$i" -lt 5 ]; do
+  sleep 1
+  new_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if is_poller "$new_pid"; then
+    echo "started: $new_pid"
+    exit 0
+  fi
+  i=$((i + 1))
+done
 
 echo "failed to start poller" >&2
 tail -n 20 "$LOG_FILE" 2>/dev/null || true

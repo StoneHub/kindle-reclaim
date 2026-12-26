@@ -46,6 +46,7 @@ Interpretation:
 
 - Wi-Fi reachability and HTTP fetches are proven
 - screen repaint after a poller restart is not yet proven reliable
+- the last recorded fetch (`17:38:48`) was before the new card was published (`17:39:40`), so these notes don't show that the Kindle ever fetched that card
 - the current on-device scripts may be older than the latest repo hardening, because the updated `billboard/*.sh` files were not redeployed to the device after the latest changes
 
 ## Important constraints

@@ -2,36 +2,22 @@
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-CONFIG_FILE="${CONFIG_FILE:-$SCRIPT_DIR/config.env}"
-
-[ -f "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+. "$SCRIPT_DIR/common.sh"
 
 URL="${BILLBOARD_URL:-${1:-}}"
-INTERVAL_SECONDS="${INTERVAL_SECONDS:-900}"
-USE_SUSPEND="${USE_SUSPEND:-1}"
-STATE_DIR="${STATE_DIR:-$SCRIPT_DIR/state}"
-LOG_DIR="${LOG_DIR:-$SCRIPT_DIR/logs}"
-STOP_FLAG="${STOP_FLAG:-$STATE_DIR/stop.flag}"
-PID_FILE="${PID_FILE:-$STATE_DIR/poller.pid}"
-LOCK_DIR="${LOCK_DIR:-$STATE_DIR/poller.lock}"
+SLEEP_PID=""
 
-log() {
-  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"
-}
-
-is_pid_running() {
-  pid="${1:-}"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
-}
+# Draw the first two times even if the card is unchanged: the Kindle's home
+# screen can paint over the first one while KUAL is closing.
+FORCED_DRAWS=2
 
 acquire_lock() {
   if mkdir "$LOCK_DIR" 2>/dev/null; then
     return 0
   fi
 
-  old_pid=""
-  [ -f "$PID_FILE" ] && old_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if is_pid_running "$old_pid"; then
+  old_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [ "$old_pid" != "$$" ] && is_poller "$old_pid"; then
     log "poller already running as pid $old_pid"
     exit 0
   fi
@@ -55,23 +41,47 @@ find_wakealarm() {
   return 1
 }
 
-sleep_or_suspend() {
-  seconds="$1"
+# Fails if the Kindle refused to suspend or woke at once.
+suspend_for() {
+  alarm="$(find_wakealarm)" || return 1
+  echo 0 >"$alarm" || true
+  echo "+$1" >"$alarm" || return 1
+  suspended_at="$(date +%s)"
+  echo mem >/sys/power/state || return 1
+  [ "$(($(date +%s) - suspended_at))" -ge 10 ]
+}
 
-  if [ "$USE_SUSPEND" = "1" ] && [ "$seconds" -ge 60 ]; then
-    WAKEALARM_PATH="$(find_wakealarm || true)"
-    if [ -n "${WAKEALARM_PATH:-}" ]; then
-      echo 0 >"$WAKEALARM_PATH" || true
-      echo "+$seconds" >"$WAKEALARM_PATH"
-      echo mem >/sys/power/state
+# Sleeping in the background lets a stop signal through straight away.
+nap() {
+  sleep "$1" &
+  SLEEP_PID=$!
+  wait "$SLEEP_PID" || true
+  SLEEP_PID=""
+}
+
+sleep_or_suspend() {
+  if [ "$USE_SUSPEND" = "1" ] && [ "$1" -ge 60 ]; then
+    if suspend_for "$1"; then
       return 0
     fi
+    log "could not suspend; staying awake until the next poll"
   fi
 
-  sleep "$seconds"
+  nap "$1"
+}
+
+show_card() {
+  force=0
+  [ "$FORCED_DRAWS" -le 0 ] || force=1
+  if FORCE_RENDER="$force" BILLBOARD_URL="$URL" "$SCRIPT_DIR/show-url.sh"; then
+    FORCED_DRAWS=$((FORCED_DRAWS - force))
+    return 0
+  fi
+  return 1
 }
 
 cleanup() {
+  [ -z "$SLEEP_PID" ] || kill "$SLEEP_PID" 2>/dev/null || true
   lipc-set-prop com.lab126.powerd preventScreenSaver 0 >/dev/null 2>&1 || true
   rm -f "$PID_FILE"
   rm -rf "$LOCK_DIR"
@@ -84,9 +94,10 @@ cleanup() {
 
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 acquire_lock
+trap cleanup EXIT
+trap 'exit 0' INT TERM HUP
 echo "$$" >"$PID_FILE"
 
-trap cleanup EXIT INT TERM HUP
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
 log "poller started for $URL (interval=${INTERVAL_SECONDS}s suspend=${USE_SUSPEND})"
 
@@ -96,9 +107,16 @@ while true; do
     exit 0
   fi
 
-  if ! BILLBOARD_URL="$URL" "$SCRIPT_DIR/show-url.sh"; then
-    log "fetch/render failed for $URL"
-  fi
+  # Wi-Fi takes a while to come back after a suspend, so keep trying for a
+  # minute instead of waiting for the next poll.
+  woke_at="$(date +%s)"
+  until show_card; do
+    if [ "$(($(date +%s) - woke_at))" -ge 60 ]; then
+      log "gave up on $URL until the next poll"
+      break
+    fi
+    nap 5
+  done
 
   sleep_or_suspend "$INTERVAL_SECONDS"
 done

@@ -2,30 +2,21 @@
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-CONFIG_FILE="${CONFIG_FILE:-$SCRIPT_DIR/config.env}"
-EXAMPLE_CONFIG="$SCRIPT_DIR/config.env.example"
+. "$SCRIPT_DIR/common.sh"
 
-[ -f "$CONFIG_FILE" ] || cp "$EXAMPLE_CONFIG" "$CONFIG_FILE"
-. "$CONFIG_FILE"
-
-pid=""
-[ -f "$PID_FILE" ] && pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-
-if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-  state="running"
+pids="$(cat "$PID_FILE" 2>/dev/null || true)"
+is_poller "$pids" || pids="$(poller_pids | tr '\n' ' ')"
+if [ -n "$pids" ]; then
+  echo "state=running"
 else
-  state="stopped"
+  echo "state=stopped"
 fi
 
-echo "state=$state"
-echo "pid=${pid:-}"
-echo "url=${BILLBOARD_URL:-}"
-echo "interval=${INTERVAL_SECONDS:-}"
-echo "suspend=${USE_SUSPEND:-}"
-echo "log=${LOG_FILE:-}"
-if [ -f "${LAST_RESULT_FILE:-}" ]; then
-  echo "last_result=$(cat "$LAST_RESULT_FILE" 2>/dev/null || true)"
-fi
-if [ -f "${LAST_SUCCESS_FILE:-}" ]; then
-  echo "last_success=$(cat "$LAST_SUCCESS_FILE" 2>/dev/null || true)"
-fi
+echo "pid=${pids% }"
+echo "url=$BILLBOARD_URL"
+echo "interval=$INTERVAL_SECONDS"
+echo "suspend=$USE_SUSPEND"
+echo "render_on_change=$RENDER_ON_CHANGE"
+echo "log=$LOG_FILE"
+echo "last_result=$(cat "$LAST_RESULT_FILE" 2>/dev/null || true)"
+echo "last_success=$(cat "$LAST_SUCCESS_FILE" 2>/dev/null || true)"
