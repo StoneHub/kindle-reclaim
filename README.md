@@ -42,7 +42,7 @@ Verified behavior:
 - host-side publish pipeline for agent-driven updates
 
 More detailed device notes live in [skills/kindle-billboard/references/current-setup.md](skills/kindle-billboard/references/current-setup.md).
-Session handoff notes for the next agent live in [skills/kindle-billboard/references/next-agent-handoff.md](skills/kindle-billboard/references/next-agent-handoff.md).
+Open work is tracked in [GitHub issues](https://github.com/StoneHub/kindle-reclaim/issues).
 
 ## Repo Layout
 

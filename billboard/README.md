@@ -18,7 +18,7 @@ Verified on `2026-04-12` on:
 
 Live proof completed:
 
-- Kindle fetched `http://192.168.50.131:8765/billboard-test.png` over Wi-Fi
+- Kindle fetched `http://<host-ip>:8765/billboard-test.png` over Wi-Fi
 - Kindle rendered it with `fbink`
 
 ## Files
