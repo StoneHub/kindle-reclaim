@@ -28,7 +28,8 @@ Live proof completed:
 - `start-poller.sh`: safe background launcher with PID/log handling
 - `stop-poller.sh`: clean stop helper
 - `restart-poller.sh`: restart helper
-- `render-once.sh`: render current URL once without starting the loop
+- `render-once.sh`: draw the current card now, even if it hasn't changed
+- `common.sh`: settings, defaults and poller lookup shared by the scripts
 - `status.sh`: print local runtime state
 - `config.env.example`: default on-device config template
 
@@ -41,6 +42,14 @@ The hardened default behavior is:
 - render only on change: enabled
 
 This reduces unnecessary e-ink refreshes and keeps the poller from hanging on a bad HTTP request.
+
+- A card counts as shown only after it was drawn. If drawing fails, the next poll tries again.
+- After a start or restart, the first two polls always draw, because the Kindle's home screen can paint over the card while KUAL closes.
+- After waking, the poller retries for a minute, because Wi-Fi takes a while to come back.
+- If the Kindle refuses to suspend, the poller stays awake and carries on.
+- Any value missing from `config.env` gets its default.
+
+If something else paints over the card later, the poller leaves it until the card changes. `Render Current Once` puts it back.
 
 ## Usage
 
@@ -89,18 +98,7 @@ Menu actions:
 
 ## Deploy
 
-Host-side deploy helper:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\deploy-kindle-billboard.ps1 -StartPoller
-```
-
-This copies:
-
-- `billboard/*` -> `/mnt/us/billboard`
-- `kual/kindle-billboard/*` -> `/mnt/us/extensions/kindle-billboard`
-
-It also rewrites `/mnt/us/billboard/config.env` to the active host URL and can start the poller immediately over USB networking.
+See [the main README](../README.md#kindle-workflow).
 
 ## Important limits
 
